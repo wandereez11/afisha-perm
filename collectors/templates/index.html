@@ -1,0 +1,89 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Афиша Перми</title>
+<style>
+:root{--navy:#1b2a41;--blue:#1565c0;--bg:#f3f6fa;--gray:#5b6675}*{box-sizing:border-box}body{margin:0;font-family:Arial,sans-serif;background:var(--bg);color:var(--navy)}header{background:var(--navy);color:#fff;padding:24px 5%}header h1{margin:0 0 5px}header p{margin:0;color:#bbd3f2}.tabs,.filters{padding:14px 5%;background:#fff;box-shadow:0 2px 6px #0001}.tabs{display:flex;gap:8px}.chip,.tab{padding:8px 14px;border:1px solid #ccd5e0;border-radius:20px;background:#fff;cursor:pointer;font-size:14px;color:var(--navy)}.chip.active,.tab.active{background:var(--blue);border-color:var(--blue);color:#fff}.chip small{margin-left:4px;opacity:.7}.filters{display:flex;flex-direction:column;gap:12px}.row{display:flex;flex-wrap:wrap;gap:8px;align-items:flex-end}.filters label{display:flex;flex-direction:column;font-size:12px;color:var(--gray);gap:4px}.filters input{padding:8px 10px;border:1px solid #ccd5e0;border-radius:8px;font-size:14px}.reset{padding:8px 14px;border:0;border-radius:8px;background:#e8f0fa;color:var(--blue);cursor:pointer}.count{padding:16px 5% 0;color:var(--gray)}.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(280px,1fr));gap:20px;padding:16px 5% 20px}.card{background:#fff;border-radius:12px;overflow:hidden;box-shadow:0 2px 8px #0002;display:flex;flex-direction:column}.card img{width:100%;height:150px;object-fit:cover}.card.cinema-card{border:1px solid #e1e8f0}.card.cinema-card img{height:320px;width:100%;object-fit:contain;object-position:center;background:linear-gradient(135deg,#172235,#30445f);padding:10px;box-sizing:border-box}.poster-fallback{height:320px;display:flex;align-items:center;justify-content:center;text-align:center;background:linear-gradient(135deg,#172235,#30445f);color:#fff;font-size:13px;letter-spacing:2px}.card.cinema-card .cat{color:#7b3fb5}.card.cinema-card .venue{color:#334155}.body{padding:16px;display:flex;flex-direction:column;gap:8px;flex:1}.cat{color:var(--blue);font-size:12px;font-weight:bold;text-transform:uppercase}.body h3{margin:0;font-size:17px}.venue{font-size:14px;font-weight:bold}.info{color:var(--gray);font-size:13px}.price{font-weight:bold;font-size:16px}.body p{margin:0;font-size:14px;display:-webkit-box;-webkit-line-clamp:4;-webkit-box-orient:vertical;overflow:hidden}.body a,.map-action{align-self:flex-start;background:var(--blue);color:#fff;padding:8px 14px;border-radius:8px;text-decoration:none;font-size:14px;border:0;cursor:pointer}.show-select{padding:8px;border:1px solid #ccd5e0;border-radius:8px;background:white;max-width:100%}.more{display:block;margin:0 auto 40px;padding:12px 28px;border:0;border-radius:10px;background:var(--blue);color:#fff;font-size:15px;cursor:pointer}.more[hidden],.hidden{display:none!important}#map{height:620px;margin:16px 5% 40px;border-radius:12px;overflow:hidden;background:#e7edf4}.map-note{margin:16px 5%;color:var(--gray)}.map-pin{width:18px;height:18px;border-radius:50%;background:#1976d2;border:3px solid #fff;box-shadow:0 1px 7px #0007;cursor:pointer;transition:transform .15s,background .15s}.map-pin.selected{width:27px;height:27px;background:#e53935;border:4px solid #fff;box-shadow:0 0 0 7px #e5393540,0 2px 10px #0008;transform:scale(1.08);z-index:10}@media(max-width:600px){ #map{height:480px}}
+</style>
+</head>
+<body>
+<header><h1>Развлечения в Перми</h1><p>Афиша мероприятий города в одном месте</p></header>
+<div class="tabs"><button class="tab active" id="eventsTab">События</button><button class="tab" id="mapTab">Карта</button></div>
+<section id="eventsView">
+<div class="filters"><div class="row" id="cats"></div>
+<div class="row"><button class="chip" data-range="today">Сегодня</button><button class="chip" data-range="tomorrow">Завтра</button><button class="chip" data-range="weekend">Выходные</button><button class="chip" data-range="week">Ближайшие 7 дней</button></div>
+<div class="row"><label>Поиск<input id="q" type="text" placeholder="название, место или адрес"></label><label>С даты<input id="date_from" type="date"></label><label>По дату<input id="date_to" type="date"></label><label>Цена от, ₽<input id="price_from" type="number" min="0" step="100" style="width:110px"></label><label>Цена до, ₽<input id="price_to" type="number" min="0" step="100" style="width:110px"></label><label style="flex-direction:row;align-items:center;gap:6px;font-size:14px;color:var(--navy)"><input id="free" type="checkbox">Бесплатные</label><button class="reset" id="reset">Сбросить всё</button></div></div>
+<div class="count" id="count"></div><div class="grid" id="grid"></div><button class="more" id="more" hidden>Показать ещё</button>
+</section>
+<section id="mapView" class="hidden"><div class="map-note" id="mapNote">Места проведения мероприятий, найденные в 2ГИС.</div><div id="map"></div></section>
+<script>
+const MAP_KEY={{ map_key|tojson }};
+const PAGE=24,grid=document.getElementById('grid'),count=document.getElementById('count'),moreBtn=document.getElementById('more');
+const qEl=document.getElementById('q'),fromEl=document.getElementById('date_from'),toEl=document.getElementById('date_to'),pfEl=document.getElementById('price_from'),ptEl=document.getElementById('price_to'),freeEl=document.getElementById('free');
+let category='',events=[],shown=0,mapInstance=null,mapLoaded=false,mapMarkers=new Map(),selectedMapKey='',pendingSelectedEvent=null;
+function el(tag,cls,text){const e=document.createElement(tag);if(cls)e.className=cls;if(text!==undefined&&text!==null)e.textContent=text;return e}
+const iso=d=>`${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`;
+const MON=['янв','фев','мар','апр','мая','июн','июл','авг','сен','окт','ноя','дек'];
+function showLabel(s){const [d,t]=s.split('T'),[y,m,day]=d.split('-');return `${day} ${MON[Number(m)-1]} ${t&&t!=='00:00'?t:''}`.trim()}
+function card(ev){
+ const c=el('article','card'+(['kinomax','soft-cinema'].includes(ev.source)?' cinema-card':''));if(ev.image){const img=el('img');img.src=ev.image;img.alt=['kinomax','soft-cinema'].includes(ev.source)?'Постер фильма':'';img.loading='lazy';img.decoding='async';img.referrerPolicy='no-referrer';img.onerror=()=>{const fallback=el('div','poster-fallback','ПОСТЕР НЕ НАЙДЕН');img.replaceWith(fallback)};c.appendChild(img)}
+ const b=el('div','body');b.appendChild(el('div','cat',ev.category));b.appendChild(el('h3','',ev.title));if(ev.venue&&ev.source!=='topkvestov')b.appendChild(el('div','venue',ev.venue));
+ const shows=(ev.shows&&ev.shows.length?ev.shows:(ev.times||[ev.start]).filter(Boolean).map(t=>({start:t,price:ev.price,price_min:ev.price_min,ticket_url:ev.ticket_url||ev.url,url:ev.url})));
+ let selected=shows[0]||{};
+ if(shows.length){const select=el('select','show-select');shows.forEach((s,i)=>{const o=el('option','',showLabel(s.start));o.value=String(i);select.appendChild(o)});select.onchange=()=>{selected=shows[Number(select.value)];price.textContent=selected.price||'Цена не указана';link.href=selected.ticket_url||selected.url||ev.url};b.appendChild(select)}
+ else if(ev.source==='topkvestov')b.appendChild(el('div','info','Квест — дата и время выбираются при бронировании'));
+ const details=[ev.duration,ev.players,ev.age?('Возраст: '+ev.age):'',ev.rating?('Рейтинг: '+ev.rating):''].filter(Boolean).join(' · ');if(details)b.appendChild(el('div','info',details));
+ const price=el('div','price',selected.price||ev.price||'Цена не указана');b.appendChild(price);
+ const where=ev.address||ev.place;if(where)b.appendChild(el('div','info',where));
+ if(ev.lat&&ev.lon){const mapButton=el('button','map-action','Показать на карте');mapButton.onclick=()=>{showSelectedOnMap(ev)};b.appendChild(mapButton)}
+ if(ev.description)b.appendChild(el('p','',ev.description));
+ const link=el('a','','Подробнее и билеты');link.href=selected.ticket_url||selected.url||ev.url;link.target='_blank';link.rel='noopener';b.appendChild(link);c.appendChild(b);return c;
+}
+function showMore(){events.slice(shown,shown+PAGE).forEach(e=>grid.appendChild(card(e)));shown=Math.min(shown+PAGE,events.length);moreBtn.hidden=shown>=events.length}
+async function load(){const p=new URLSearchParams();if(category)p.set('category',category);if(qEl.value)p.set('q',qEl.value);if(fromEl.value)p.set('date_from',fromEl.value);if(toEl.value)p.set('date_to',toEl.value);if(pfEl.value)p.set('price_from',pfEl.value);if(ptEl.value)p.set('price_to',ptEl.value);if(freeEl.checked)p.set('free','1');const r=await fetch('/api/events?'+p);events=await r.json();grid.innerHTML='';shown=0;count.textContent=events.length?`Найдено карточек: ${events.length}`:'Ничего не найдено';showMore()}
+async function loadCategories(){const cats=await(await fetch('/api/categories')).json(),box=document.getElementById('cats');box.innerHTML='';const total=cats.reduce((s,c)=>s+c.count,0);[{name:'',label:'Все',count:total},...cats.map(c=>({name:c.name,label:c.name,count:c.count}))].forEach(c=>{const btn=el('button','chip'+(c.name===category?' active':''),c.label);btn.appendChild(el('small','',c.count));btn.onclick=()=>{category=c.name;loadCategories();load()};box.appendChild(btn)})}
+function setRange(kind){const now=new Date();let a=new Date(now),b=new Date(now);if(kind==='tomorrow'){a.setDate(a.getDate()+1);b=new Date(a)}if(kind==='week')b.setDate(b.getDate()+6);if(kind==='weekend'){const d=now.getDay();if(d===0){a=new Date(now);b=new Date(now)}else{a.setDate(a.getDate()+6-d);b=new Date(a);b.setDate(b.getDate()+1)}}fromEl.value=iso(a);toEl.value=iso(b);load()}
+document.querySelectorAll('[data-range]').forEach(x=>x.onclick=()=>setRange(x.dataset.range));[qEl,fromEl,toEl,pfEl,ptEl,freeEl].forEach(x=>x.addEventListener('input',load));moreBtn.onclick=showMore;
+document.getElementById('reset').onclick=()=>{category='';qEl.value='';fromEl.value='';toEl.value='';pfEl.value='';ptEl.value='';freeEl.checked=false;loadCategories();load()};
+function coordKey(lon,lat){return `${Number(lon).toFixed(5)},${Number(lat).toFixed(5)}`}
+function highlightMapPoint(lon,lat,buildingId=''){
+ const x=Number(lon),y=Number(lat);
+ // Координаты событий и сгруппированных площадок могут отличаться на несколько метров.
+ // Поэтому выбираем ближайший маркер, а не требуем полного совпадения строк координат.
+ let nearestKey='',nearestPin=null,minDistance=Infinity;
+ mapMarkers.forEach((pin,k)=>{
+  const [px,py]=k.split(',').map(Number);
+  const distance=Math.hypot((px-x)*Math.cos(y*Math.PI/180),py-y);
+  if(distance<minDistance){minDistance=distance;nearestKey=k;nearestPin=pin;}
+ });
+ selectedMapKey=nearestKey;
+ mapMarkers.forEach((pin,k)=>pin.classList.toggle('selected',k===nearestKey));
+ if(nearestPin && minDistance>0.003){nearestPin.classList.remove('selected');}
+ if(mapInstance){
+  mapInstance.setCenter([x,y]);
+  mapInstance.setZoom(18);
+  if(typeof mapInstance.setSelectedObjects==='function'){
+   try{if(buildingId)mapInstance.setSelectedObjects([String(buildingId)]);else mapInstance.setSelectedObjects();}
+   catch(err){console.warn('Не удалось выделить объект 2ГИС:',err);}
+  }
+ }
+}
+function applyPendingSelection(){
+ if(!mapInstance||!pendingSelectedEvent)return;
+ const ev=pendingSelectedEvent;
+ highlightMapPoint(ev.lon,ev.lat,ev.building_id||'');
+ pendingSelectedEvent=null;
+}
+function showSelectedOnMap(ev){
+ pendingSelectedEvent=ev;
+ switchToMap();
+ applyPendingSelection();
+}
+async function initMap(){if(mapLoaded)return;mapLoaded=true;if(!MAP_KEY){document.getElementById('mapNote').textContent='Для отображения карты укажите ключ MapGL в config.py.';return}const script=document.createElement('script');script.src='https://mapgl.2gis.com/api/js/v1';script.onload=async()=>{try{mapInstance=new mapgl.Map('map',{center:[56.2294,58.0104],zoom:11,key:MAP_KEY});const places=await(await fetch('/api/map-places')).json();if(!places.length){document.getElementById('mapNote').textContent='Пока нет координат площадок. Проверьте ключ 2ГИС и запустите обновление данных.';return}places.forEach(p=>{const coordinates=[Number(p.lon),Number(p.lat)],key=coordKey(p.lon,p.lat);const pin=document.createElement('div');pin.className='map-pin'+(key===selectedMapKey?' selected':'');pin.title=p.name;const popupHtml=document.createElement('div');popupHtml.style.cssText='display:none;background:white;padding:10px 12px;border-radius:8px;box-shadow:0 2px 12px #0003;max-width:240px;font:13px Arial';const strong=el('strong','',p.name);const addr=el('div','',p.address);const qty=el('div','',`Карточек событий: ${p.events}`);popupHtml.append(strong,addr,qty);const marker=new mapgl.HtmlMarker(mapInstance,{coordinates,html:pin});new mapgl.HtmlMarker(mapInstance,{coordinates,html:popupHtml});mapMarkers.set(key,pin);pin.addEventListener('click',()=>{highlightMapPoint(p.lon,p.lat,p.building_id||'');popupHtml.style.display=popupHtml.style.display==='none'?'block':'none'});});document.getElementById('mapNote').textContent=`На карте отмечено площадок: ${places.length}. Выбранная площадка отмечается красным маркером; если 2ГИС нашёл ID контура здания, подсвечивается и само здание.`;if(selectedMapKey){const coords=selectedMapKey.split(',').map(Number);mapInstance.setCenter(coords);mapInstance.setZoom(18)}applyPendingSelection();}catch(e){console.error('MapGL init error:',e);document.getElementById('mapNote').textContent='Ошибка MapGL: '+(e&&e.message?e.message:String(e))+' (подробности в F12 → Console)'}};script.onerror=()=>{console.error('Не удалось загрузить скрипт MapGL:',script.src);document.getElementById('mapNote').textContent='Не удалось загрузить библиотеку 2ГИС. Проверьте доступ к mapgl.2gis.com в браузере.'};document.head.appendChild(script)}
+document.getElementById('eventsTab').onclick=()=>{document.getElementById('eventsView').classList.remove('hidden');document.getElementById('mapView').classList.add('hidden');document.getElementById('eventsTab').classList.add('active');document.getElementById('mapTab').classList.remove('active')};
+function switchToMap(){document.getElementById('eventsView').classList.add('hidden');document.getElementById('mapView').classList.remove('hidden');document.getElementById('mapTab').classList.add('active');document.getElementById('eventsTab').classList.remove('active');initMap()}
+document.getElementById('mapTab').onclick=switchToMap;
+loadCategories();load();
+</script>
+</body></html>
